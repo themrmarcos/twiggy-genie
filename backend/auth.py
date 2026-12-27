@@ -21,8 +21,8 @@ load_dotenv()
 SECRET_KEY = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"
 
-JWT_ISSUER = "http://127.0.0.1:8000"
-MCP_AUDIENCE = "http://127.0.0.1:8001/mcp"
+JWT_ISSUER = os.getenv("TWIGGY_JWT_ISSUER", "http://127.0.0.1:8000")
+MCP_AUDIENCE = os.getenv("TWIGGY_MCP_AUDIENCE", "http://127.0.0.1:8001/mcp")
 
 router = APIRouter(prefix="/api", tags=["Authentication"])
 

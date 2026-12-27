@@ -17,6 +17,8 @@ from mcp.client.streamable_http import streamablehttp_client
 LM_STUDIO_URL = os.getenv("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")
 MODEL_NAME = os.getenv("GENIE_MODEL", "google/gemma-4-e4b")
+MODEL_API_KEY = os.getenv("GENIE_API_KEY", "").strip()
+MODEL_HEADERS = {"Authorization": "Bearer " + MODEL_API_KEY} if MODEL_API_KEY else {}
 
 # place_order is permitted at the MCP-call layer, but is intentionally hidden
 # from Gemma's selector and invoked only by chat_test.py after explicit confirmation.
@@ -98,7 +100,7 @@ async def _chat_completion(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
     metrics = current_metrics.get()
     if metrics is not None: metrics.model_calls += 1
-    async with httpx.AsyncClient(timeout=180.0) as client:
+    async with httpx.AsyncClient(timeout=180.0, headers=MODEL_HEADERS) as client:
         response = await client.post(
             f"{LM_STUDIO_URL}/chat/completions",
             json=payload,
@@ -117,7 +119,7 @@ async def ask_gemma(messages: list[dict[str, Any]]) -> str:
         payload={"model": MODEL_NAME, "messages":[{"role":"system","content":SYSTEM_PROMPT},*messages],
                  "temperature":0.1,"max_tokens":2048,"stream":True}
         chunks=[]
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=180.0, headers=MODEL_HEADERS) as client:
             async with client.stream("POST", f"{LM_STUDIO_URL}/chat/completions", json=payload) as response:
                 response.raise_for_status()
                 async for line in response.aiter_lines():

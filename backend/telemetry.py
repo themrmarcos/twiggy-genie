@@ -1,4 +1,5 @@
 """Per-request metrics and optional event sink, no global customer data."""
+import os
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,8 +31,9 @@ def model_usage(data):
         m.output_tokens += int(usage.get("completion_tokens") or 0)
 
 def summary(m):
+    local = os.getenv("GENIE_INFERENCE_MODE", "local").lower() == "local"
     return {"tool_calls":m.tool_calls,"model_calls":m.model_calls,
             "input_tokens":m.input_tokens if m.usage_reported else None,
             "output_tokens":m.output_tokens if m.usage_reported else None,
-            "local_model":True,"api_cost_usd":0.0,
-            "cost_note":"Local LM Studio inference; API usage fee only, excludes compute/electricity."}
+            "local_model":local,"api_cost_usd":0.0 if local else None,
+            "cost_note":("Local LM Studio inference; API usage fee only, excludes compute/electricity." if local else "Hosted inference cost is not measured by this application; consult provider usage reports.")}

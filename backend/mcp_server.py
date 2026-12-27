@@ -1,5 +1,6 @@
 
 from mcp_output_schemas import AddResult, CancelResult, CartResult, ClearResult, HistoryResult, MenuResult, PlaceResult, PreviewResult, RemoveResult, SearchResult, TrackResult
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -17,14 +18,14 @@ from database import SessionLocal
 from mcp_auth import TwiggyTokenVerifier
 
 
-MCP_RESOURCE = "http://127.0.0.1:8001/mcp"
+MCP_RESOURCE = os.getenv("TWIGGY_MCP_AUDIENCE", "http://127.0.0.1:8001/mcp")
 
 mcp = FastMCP(
     "Twiggy Genie",
     instructions="AI-powered food ordering assistant.",
     token_verifier=TwiggyTokenVerifier(),
     auth=AuthSettings(
-        issuer_url="http://127.0.0.1:8000",
+        issuer_url=os.getenv("TWIGGY_JWT_ISSUER", "http://127.0.0.1:8000"),
         resource_server_url=MCP_RESOURCE,
         required_scopes=["twiggy"],
         validate_token_resource=True

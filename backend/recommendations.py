@@ -5,6 +5,8 @@ Register this function as an MCP tool from mcp_server.py:
     mcp.tool()(recommend_dishes)
 """
 
+from mcp_output_schemas import RecommendationResult
+
 from typing import Optional
 import re
 
@@ -29,7 +31,7 @@ def recommend_dishes(
     max_eta: int = 0,
     quantity: int = 1,
     meal_period: str = "",
-) -> dict:
+) -> RecommendationResult:
     """Recommend highly rated dishes while enforcing profile and request restrictions.
 
     max_price=0 uses the customer's available budget after the standard delivery fee.
@@ -83,6 +85,8 @@ def recommend_dishes(
                 | (Restaurant.name.ilike(restaurant_id.strip()))
             )
 
+        # Keep an eligible same-city/same-restaurant query for optional alternatives.
+        base_query = dish_query
         query = query.strip()
         # Broad categories belong in cuisine/meal_period, not literal name search.
         if query.lower() in {"dessert", "desserts"}:
@@ -104,73 +108,93 @@ def recommend_dishes(
                  "lunch": ("rice","thali","khichdi","biryani","dal"),
                  "snack": ("chaat","vada","samosa","sandwich","roll"),
                  "dinner": ("rice","roti","paneer","dal","biryani")}
-        rows = dish_query.all()
-        candidates = []
-
         profile_allergens = normalize_allergens(user.allergens)
         blocked_allergens = profile_allergens | requested_allergens
 
-        for dish, restaurant in rows:
-            # Enforce the saved profile first.
-            validation = validate_dish(user, dish)
-            if not validation["allowed"]:
-                continue
+        def ranked_candidates(rows):
+            candidates = []
+            for dish, restaurant in rows:
+                # Enforce the saved profile first.
+                validation = validate_dish(user, dish)
+                if not validation["allowed"]:
+                    continue
 
-            # Enforce additional request-level dietary restrictions.
-            veg_type = (dish.veg_type or "").strip().lower()
-            if requested_diet == "veg" and veg_type != "veg":
-                continue
-            if requested_diet == "jain" and (
-                veg_type != "veg" or not dish.jain_friendly
-            ):
-                continue
-            if requested_diet == "eggetarian" and veg_type not in {"veg", "egg"}:
-                continue
-            if requested_diet == "nonveg" and veg_type not in {"nonveg", "non-veg"}:
-                continue
+                # Enforce additional request-level dietary restrictions.
+                veg_type = (dish.veg_type or "").strip().lower()
+                if requested_diet == "veg" and veg_type != "veg":
+                    continue
+                if requested_diet == "jain" and (
+                    veg_type != "veg" or not dish.jain_friendly
+                ):
+                    continue
+                if requested_diet == "eggetarian" and veg_type not in {"veg", "egg"}:
+                    continue
+                if requested_diet == "nonveg" and veg_type not in {"nonveg", "non-veg"}:
+                    continue
 
-            dish_allergens = normalize_allergens(dish.allergens)
-            if dish_allergens.intersection(blocked_allergens):
-                continue
+                dish_allergens = normalize_allergens(dish.allergens)
+                if dish_allergens.intersection(blocked_allergens):
+                    continue
 
-            eta = delivery_eta(restaurant, dish.prep_minutes, user.city, user.address)
-            if max_eta and (eta["eta_minutes"] is None or eta["eta_minutes"] > max_eta):
-                continue
-            spice = int(dish.spice_level or 0)
-            spice_distance = (
-                abs(spice - preferred_spice_level)
-                if preferred_spice_level >= 0 else 0
+                eta = delivery_eta(restaurant, dish.prep_minutes, user.city, user.address)
+                if max_eta and (eta["eta_minutes"] is None or eta["eta_minutes"] > max_eta):
+                    continue
+                spice = int(dish.spice_level or 0)
+                spice_distance = (
+                    abs(spice - preferred_spice_level)
+                    if preferred_spice_level >= 0 else 0
+                )
+
+                candidates.append({
+                    "id": dish.id,
+                    "name": dish.name,
+                    "restaurant": restaurant.name,
+                    "restaurant_id": restaurant.id,
+                    "veg_type": dish.veg_type,
+                    "jain_friendly": bool(dish.jain_friendly),
+                    "spice_level": spice,
+                    "allergens": dish.allergens or [],
+                    "price": dish.price,
+                    "rating": dish.rating,
+                    "quantity": quantity,
+                    "estimated_order_total": dish.price * quantity + 30,
+                    **eta,
+                    "_meal_rank": int(not any(h in dish.name.lower() for h in hints.get(period,()))) if period in hints else 0,
+                    "_spice_distance": spice_distance,
+                })
+
+            # Prefer spice matches when requested, then higher-rated dishes.
+            candidates.sort(
+                key=lambda item: (
+                    item["_meal_rank"],
+                    item["_spice_distance"],
+                    -(float(item["rating"]) if item["rating"] is not None else 0.0),
+                )
             )
 
-            candidates.append({
-                "id": dish.id,
-                "name": dish.name,
-                "restaurant": restaurant.name,
-                "restaurant_id": restaurant.id,
-                "veg_type": dish.veg_type,
-                "jain_friendly": bool(dish.jain_friendly),
-                "spice_level": spice,
-                "allergens": dish.allergens or [],
-                "price": dish.price,
-                "rating": dish.rating,
-                "quantity": quantity,
-                "estimated_order_total": dish.price * quantity + 30,
-                **eta,
-                "_meal_rank": int(not any(h in dish.name.lower() for h in hints.get(period,()))) if period in hints else 0,
-                "_spice_distance": spice_distance,
-            })
+            return candidates
 
-        # Prefer spice matches when requested, then higher-rated dishes.
-        candidates.sort(
-            key=lambda item: (
-                item["_meal_rank"],
-                item["_spice_distance"],
-                -(float(item["rating"]) if item["rating"] is not None else 0.0),
-            )
-        )
-
+        candidates = ranked_candidates(dish_query.all())
         recommendations = candidates[:limit]
-        for item in recommendations:
+        alternatives = []
+        # Exact results remain separate: an alternative is not a fulfilled request.
+        # Never switch a named restaurant. Only relax the dish/cuisine preference,
+        # and use the same hard constraints for this read-only suggestion.
+        if not recommendations and not restaurant_id.strip() and (query or cuisine.strip()):
+            alternative_pool = ranked_candidates(base_query.all())
+            if query:
+                first_word = query.split()[0].casefold()
+                alternative_pool.sort(key=lambda item: first_word not in item["name"].casefold().split())
+            seen = set()
+            for item in alternative_pool:
+                key = (item["name"].split(" (")[0].casefold(), item["restaurant_id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                alternatives.append(item)
+                if len(alternatives) >= min(3, limit):
+                    break
+        for item in recommendations + alternatives:
             item.pop("_spice_distance", None)
             item.pop("_meal_rank", None)
 
@@ -182,15 +206,28 @@ def recommend_dishes(
                 no_match = f"No matching dishes at the requested restaurant in {location}. Please check the restaurant name or choose a different restaurant. "
             elif query:
                 no_match = f"No matching {query} for {quantity} portion(s) in {location} within the current constraints. "
+            elif cuisine.strip():
+                no_match = f"No matching {cuisine} dishes in {location} within the current constraints. "
             else:
                 no_match = f"No matching dishes in {location} within the current constraints. "
             if exclusions:
                 no_match += f"I am excluding listed allergens: {exclusions}. "
-            no_match += "Would you like to try a different dish or restaurant? Your dietary and allergy restrictions remain in effect."
+            if alternatives:
+                no_match += "Here are different dishes you could choose instead (not exact matches):\n"
+                no_match += "\n".join(
+                    f"- {item['name']} at {item['restaurant']} (ID: {item['id']}): "
+                    f"{quantity} portion(s), ₹{item['estimated_order_total']} including delivery."
+                    for item in alternatives
+                )
+                no_match += "\nWould you like one of these alternatives? Nothing has been added to your cart. Your dietary and allergy restrictions remain in effect."
+            else:
+                no_match += "Would you like to try a different dish or restaurant? Your dietary and allergy restrictions remain in effect."
         return {
             "count": len(recommendations),
             **({"message": no_match} if no_match else {}),
             "recommendations": recommendations,
+            "alternatives": alternatives,
+            "alternative_count": len(alternatives),
             "filters": {
                 "customer_diet": user.diet,
                 "requested_diet": requested_diet or None,

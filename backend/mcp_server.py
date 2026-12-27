@@ -1,3 +1,5 @@
+
+from mcp_output_schemas import AddResult, CancelResult, CartResult, ClearResult, HistoryResult, MenuResult, PlaceResult, PreviewResult, RemoveResult, SearchResult, TrackResult
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -39,7 +41,7 @@ mcp.tool()(recommend_dishes)
 def search_restaurants(
     city: str, cuisine: str = "", min_rating: float = 0,
     price_band: int = 0, diet: str = "", max_price: int = 0, max_eta: int = 0
-) -> dict:
+) -> SearchResult:
     """Find open restaurants in a city. min_rating is 0–5; price_band=0 means any, 1–4 selects the exact band."""
     if not 0 <= min_rating <= 5:
         return {"error": "Rating must be between 0 and 5"}
@@ -120,7 +122,7 @@ def get_menu(
     allergens_to_avoid: list[str] | None = None,
     allergy: str = "",
     max_eta: int = 0
-) -> dict:
+) -> MenuResult:
     """Get the menu by ID or name. Diet: veg, jain, eggetarian, nonveg. allergens_to_avoid lists extra allergens to exclude; allergy is a single-allergen alias."""
 
     access_token = get_access_token()
@@ -245,7 +247,7 @@ def get_menu(
 
 
 @mcp.tool()
-def add_to_cart(dish_id: str, quantity: int = 1) -> dict:
+def add_to_cart(dish_id: str, quantity: int = 1) -> AddResult:
     """Add a dish to the authenticated customer's cart."""
 
     if quantity < 1 or quantity > 20:
@@ -345,7 +347,7 @@ def add_to_cart(dish_id: str, quantity: int = 1) -> dict:
 
 
 @mcp.tool()
-def view_cart() -> dict:
+def view_cart() -> CartResult:
     """View the authenticated customer's shopping cart."""
 
     access_token = get_access_token()
@@ -402,7 +404,7 @@ def view_cart() -> dict:
 
 
 @mcp.tool()
-def preview_order() -> dict:
+def preview_order() -> PreviewResult:
     """Create an order preview for the authenticated customer."""
 
     access_token = get_access_token()
@@ -515,7 +517,7 @@ def preview_order() -> dict:
 
 
 @mcp.tool()
-def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> dict:
+def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> PlaceResult:
     """Confirm and place an authenticated customer's pending order."""
 
     if not confirmation_id:
@@ -633,7 +635,7 @@ def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> dic
 
 
 @mcp.tool()
-def track_order(order_id: str) -> dict:
+def track_order(order_id: str) -> TrackResult:
     """Track an order using its database ID or confirmation ID."""
 
     access_token = get_access_token()
@@ -678,7 +680,7 @@ def track_order(order_id: str) -> dict:
 
 
 @mcp.tool()
-def cancel_order(order_id: str) -> dict:
+def cancel_order(order_id: str) -> CancelResult:
     """Cancel an eligible order belonging to the authenticated customer."""
 
     access_token = get_access_token()
@@ -732,7 +734,7 @@ def cancel_order(order_id: str) -> dict:
 
 
 @mcp.tool()
-def remove_from_cart(dish_id: str = "", dish_name: str = "") -> dict:
+def remove_from_cart(dish_id: str = "", dish_name: str = "") -> RemoveResult:
     """Remove the entire cart line for an authenticated user's dish, identified by ID or exact name."""
     access = get_access_token()
     if not access or not access.subject:
@@ -772,7 +774,7 @@ def remove_from_cart(dish_id: str = "", dish_name: str = "") -> dict:
 
 
 @mcp.tool()
-def clear_cart() -> dict:
+def clear_cart() -> ClearResult:
     """Clear only the authenticated user's cart when explicitly requested. Does not cancel orders."""
     access = get_access_token()
     if not access or not access.subject:
@@ -794,7 +796,7 @@ def clear_cart() -> dict:
 
 
 @mcp.tool()
-def order_history(limit: int = 20, offset: int = 0) -> dict:
+def order_history(limit: int = 20, offset: int = 0) -> HistoryResult:
     """List only the authenticated customer's own orders, newest first."""
     access = get_access_token()
     if not access or not access.subject:

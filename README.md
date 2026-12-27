@@ -142,3 +142,20 @@ Run the existing `backend/evals/run_final_evals.py` as a regression test as well
 The supplied brief requires a public repository created after unlock, accessible deployed service, README and ARCHITECTURE.md, and live verification by judges. This local overlay does not publish or deploy anything; configure a hosting environment and private model connection, and verify that public URLs, JWT issuer/audience, MCP auth metadata, CORS and streaming work. Do not expose LM Studio or a real user's database publicly. The unauthenticated eval-token endpoint is intended for isolated demo/test data; use a separate demo database and appropriate hosting/rate limits. Do not commit `.env`, JWT secrets/tokens, database files, personal evaluation reports, virtual environments, or node_modules. Use a fresh repository after unlock, then push only reviewed source and permitted challenge data.
 
 Verify the final code on your computer and record failures honestly. The overlay and recommendation correction were prepared from uploaded project versions; the locally observed results above are separate from deployment verification.
+
+## Final Verification Update (27 Dec 2026)
+
+- All 8 mandatory MCP tools passed the direct client regression test.
+- MCP Inspector connected using JWT bearer authentication and returned restaurant data.
+- Typed output schemas added to all 12 tools.
+- High-value order confirmation tested successfully with a simulated INR 2431 order.
+- Restaurant-data prompt injection independently tested successfully.
+- Alternative dish suggestions added without relaxing customer restrictions.
+- Latest supplied-intent evaluation: 15 PASS, 4 FAIL, 6 REVIEW.
+- Automated task success: 60%.
+- Detected constraint violations: 0.
+- Average tool calls per task: 1.16.
+- Average task latency: 6.177 seconds.
+- Local model API fee: USD 0, excluding hardware and electricity.
+- Automatic OAuth registration and public deployment remain unverified.
+

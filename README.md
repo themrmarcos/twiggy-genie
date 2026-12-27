@@ -159,3 +159,12 @@ Verify the final code on your computer and record failures honestly. The overlay
 - Local model API fee: USD 0, excluding hardware and electricity.
 - Automatic OAuth registration and public deployment remain unverified.
 
+
+## AI Usage Log
+
+- ChatGPT assisted with code generation, debugging, testing, UI improvements, documentation and deployment guidance.
+- The developer integrated the code, executed tests and verified application behavior.
+- Gemma through LM Studio powers natural-language intent interpretation and MCP tool selection.
+- Evaluation results include actual failures and unresolved cases.
+- Orders and deliveries are simulated.
+
